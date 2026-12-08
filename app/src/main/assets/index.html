@@ -1,0 +1,103 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Tap Rush</title>
+<style>
+  html,body{margin:0;height:100%;background:#0f1226;overflow:hidden;touch-action:none;
+    -webkit-user-select:none;user-select:none;font-family:system-ui,sans-serif;color:#fff}
+  canvas{display:block;width:100vw;height:100vh}
+  #ui{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    background:rgba(15,18,38,.88);text-align:center}
+  #ui h1{font-size:44px;margin:0 0 8px;color:#ffd24a}
+  #ui p{margin:4px 24px;color:#b9bfe8;font-size:16px}
+  #ui button{margin-top:24px;padding:14px 40px;font-size:22px;border:0;border-radius:30px;
+    background:#ff4f7b;color:#fff;font-weight:700}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="ui">
+  <h1>TAP RUSH</h1>
+  <p id="msg">Tap the falling orbs before they hit the bottom.<br>Miss 3 and it's over. It gets faster!</p>
+  <p id="hs"></p>
+  <button id="go">PLAY</button>
+</div>
+<script>
+const c=document.getElementById('c'),x=c.getContext('2d');
+const ui=document.getElementById('ui'),msg=document.getElementById('msg'),hs=document.getElementById('hs');
+let W,H,DPR=window.devicePixelRatio||1;
+function resize(){W=innerWidth;H=innerHeight;c.width=W*DPR;c.height=H*DPR;x.setTransform(DPR,0,0,DPR,0,0)}
+addEventListener('resize',resize);resize();
+
+let best=0;try{best=+localStorage.getItem('taprush_best')||0}catch(e){}
+function showBest(){hs.textContent=best?('Best: '+best):''}
+showBest();
+
+let orbs,parts,score,lives,t,spawnT,running=false,last=0;
+const COLORS=['#ff4f7b','#4fd1ff','#7dff6a','#ffd24a','#c084ff'];
+
+function start(){
+  orbs=[];parts=[];score=0;lives=3;t=0;spawnT=0;running=true;last=performance.now();
+  ui.style.display='none';requestAnimationFrame(loop);
+}
+function spawn(){
+  const r=26+Math.random()*16;
+  orbs.push({x:r+Math.random()*(W-2*r),y:-r,r:r,
+    v:110+Math.min(t*6,300)+Math.random()*60,
+    col:COLORS[(Math.random()*COLORS.length)|0]});
+}
+function burst(o){
+  for(let i=0;i<14;i++){const a=Math.random()*6.283,s=60+Math.random()*180;
+    parts.push({x:o.x,y:o.y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,l:1,col:o.col})}
+}
+function over(){
+  running=false;
+  if(score>best){best=score;try{localStorage.setItem('taprush_best',best)}catch(e){}}
+  msg.innerHTML='Game over<br><b style="font-size:40px;color:#fff">'+score+'</b>';
+  showBest();document.getElementById('go').textContent='PLAY AGAIN';
+  ui.style.display='flex';
+}
+function tap(px,py){
+  if(!running)return;
+  for(let i=orbs.length-1;i>=0;i--){
+    const o=orbs[i],dx=px-o.x,dy=py-o.y;
+    if(dx*dx+dy*dy<=(o.r+14)*(o.r+14)){burst(o);orbs.splice(i,1);score++;return}
+  }
+}
+c.addEventListener('touchstart',e=>{e.preventDefault();for(const p of e.changedTouches)tap(p.clientX,p.clientY)},{passive:false});
+c.addEventListener('mousedown',e=>tap(e.clientX,e.clientY));
+document.getElementById('go').addEventListener('click',start);
+
+function loop(now){
+  if(!running)return;
+  const dt=Math.min((now-last)/1000,.05);last=now;t+=dt;
+  spawnT-=dt;
+  if(spawnT<=0){spawn();spawnT=Math.max(.35,1.1-t*.012)}
+  for(let i=orbs.length-1;i>=0;i--){
+    const o=orbs[i];o.y+=o.v*dt;
+    if(o.y-o.r>H){orbs.splice(i,1);lives--;if(lives<=0){draw();over();return}}
+  }
+  for(let i=parts.length-1;i>=0;i--){
+    const p=parts[i];p.x+=p.vx*dt;p.y+=p.vy*dt;p.l-=dt*2;if(p.l<=0)parts.splice(i,1)
+  }
+  draw();requestAnimationFrame(loop);
+}
+function draw(){
+  x.fillStyle='#0f1226';x.fillRect(0,0,W,H);
+  for(const o of orbs){
+    const g=x.createRadialGradient(o.x-o.r*.3,o.y-o.r*.3,o.r*.1,o.x,o.y,o.r);
+    g.addColorStop(0,'#fff');g.addColorStop(.3,o.col);g.addColorStop(1,'#0006');
+    x.fillStyle=g;x.beginPath();x.arc(o.x,o.y,o.r,0,6.283);x.fill();
+  }
+  for(const p of parts){x.globalAlpha=Math.max(p.l,0);x.fillStyle=p.col;x.fillRect(p.x-3,p.y-3,6,6)}
+  x.globalAlpha=1;
+  x.fillStyle='#fff';x.font='bold 32px system-ui';x.textAlign='left';x.fillText(score,18,52);
+  x.textAlign='right';x.font='28px system-ui';
+  x.fillText('♥'.repeat(Math.max(lives,0)),W-18,50);
+}
+draw();
+</script>
+</body>
+</html>
